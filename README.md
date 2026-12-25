@@ -10,6 +10,8 @@ iPhone/iPad'de çalışmaz (Apple başka uygulamaları kontrol etmeye izin verme
 - Uygulama açar ("YouTube aç")
 - Öğretme modu: tıklamadan işaretler ("göster: Ayarlar")
 - Üstte yüzen baloncuk (◉) + panel, sesli (🎤 Türkçe) ve yazılı komut
+- Kayan imleç: tıklayacağı yere imleç kayarak gider, halka animasyonuyla tıklar
+- Sesli cevap (TTS): yaptıklarını Türkçe sesli söyler (ana ekrandan aç/kapat)
 - Gönder/sil/öde gibi tıklamalardan önce onay sorar, şifre alanına yazmaz
 
 ## İki mod
@@ -19,7 +21,9 @@ iPhone/iPad'de çalışmaz (Apple başka uygulamaları kontrol etmeye izin verme
    Ajan her adımda ekranı okuyup tek eylem seçer, en fazla 15 adım. Anahtar sadece telefonda saklanır.
 
 ## Kurulum (telefonda)
-1. APK'yı kur.
+1. APK'yı kur. Play Protect "Uygulama engellendi" derse: Play Store → profil simgesi →
+   Play Protect → ⚙️ → "Uygulamaları Play Protect ile tara"yı geçici kapat, APK'yı kur,
+   sonra geri aç. Engel sebebi, erişilebilirlik izninin hassas sayılması; kaynak kodu bu repoda açık.
 2. Uygulamada **Erişilebilirliği aç** → SkyDive Mobil'i aç.
    Xiaomi/HyperOS gri gösterirse: Ayarlar → Uygulamalar → SkyDive Mobil → ⋮ → Kısıtlı ayarlara izin ver.
 3. **Üstte göster** iznini ver (baloncuk için), istersen mikrofon iznini de ver.
@@ -30,4 +34,4 @@ iPhone/iPad'de çalışmaz (Apple başka uygulamaları kontrol etmeye izin verme
 - Gradle'sız (bu repodaki yol): `./build-apk.sh` (JDK 17 + Android SDK 34 + kotlinc gerekir;
   yollar ortam değişkenleriyle verilir: JAVA_HOME, ANDROID_HOME, KOTLINC_HOME)
 
-Paket: `com.ducknet53.skydive` · Sürüm 1.0.0 · min Android 8 (API 26), hedef API 34.
+Paket: `com.ducknet53.skydive` · Sürüm 1.1.0 · min Android 8 (API 26), hedef API 34.

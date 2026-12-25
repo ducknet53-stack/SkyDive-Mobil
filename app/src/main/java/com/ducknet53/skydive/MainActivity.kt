@@ -143,7 +143,7 @@ class MainActivity : Activity() {
         // Komut
         val cmdCard = card()
         cmdCard.addView(title("3) Komut ver"))
-        cmdCard.addView(body("Baloncuktan da verebilirsin: ekranın üstündeki ◉ baloncuğa dokun."))
+        cmdCard.addView(body("Baloncuktan da verebilirsin: ◉ baloncuğa dokun, 🎤 Söyle de, komutu konuş. İmleç hedefe kayıp tıklar, cevabı da sesli söyler."))
         commandInput = input("Örn: YouTube aç ve aşağı kaydır")
         cmdCard.addView(commandInput)
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -157,6 +157,17 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { topMargin = dp(8) }
         })
         cmdCard.addView(row)
+        val ttsButton = actionButton("", false) {}
+        fun refreshTts() {
+            ttsButton.text = if (Prefs.ttsEnabled(this)) "🔊 Sesli cevap (TTS): Açık" else "🔇 Sesli cevap (TTS): Kapalı"
+        }
+        ttsButton.setOnClickListener {
+            Prefs.setTts(this, !Prefs.ttsEnabled(this)); refreshTts()
+            appendLog(if (Prefs.ttsEnabled(this)) "Sesli cevap açıldı." else "Sesli cevap kapatıldı.")
+            DiveService.instance?.speak("Sesli cevap açık. Komutunu söyle, imleç gidip tıklasın.")
+        }
+        refreshTts()
+        cmdCard.addView(ttsButton)
         listOf("Ekranda ne var?", "Aşağı kaydır", "Geri git", "Ayarlar aç").forEach { ex ->
             cmdCard.addView(actionButton(ex, false) { commandInput.setText(ex); runCommand(ex) })
         }

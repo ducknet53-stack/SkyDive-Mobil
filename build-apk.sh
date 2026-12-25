@@ -13,7 +13,7 @@ OUT="build"; rm -rf "$OUT"; mkdir -p "$OUT/res" "$OUT/dex"
 sed 's|<manifest |<manifest package="com.ducknet53.skydive" |' app/src/main/AndroidManifest.xml > "$OUT/AndroidManifest.xml"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$ANDROID_JAR" \
   --manifest "$OUT/AndroidManifest.xml" "$OUT/res.zip" \
-  --min-sdk-version 26 --target-sdk-version 34 --version-code 1 --version-name 1.0.0
+  --min-sdk-version 26 --target-sdk-version 34 --version-code 2 --version-name 1.1.0
 "$KOTLINC_HOME/bin/kotlinc" app/src/main/java/com/ducknet53/skydive/*.kt \
   -classpath "$ANDROID_JAR" -jvm-target 17 -d "$OUT/classes.jar"
 "$BT/d8" --lib "$ANDROID_JAR" --min-api 26 --output "$OUT/dex" \
@@ -27,7 +27,7 @@ if [ ! -f debug.keystore ]; then
     -dname "CN=SkyDive Mobil, O=ducknet53, C=TR"
 fi
 "$BT/apksigner" sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android \
-  --out "$OUT/SkyDiveMobil-1.0.0.apk" "$OUT/aligned.apk"
-"$BT/apksigner" verify --print-certs "$OUT/SkyDiveMobil-1.0.0.apk" | head -n 3
-"$BT/aapt" dump badging "$OUT/SkyDiveMobil-1.0.0.apk" | head -n 5
-ls -lh "$OUT/SkyDiveMobil-1.0.0.apk"
+  --out "$OUT/SkyDiveMobil-1.1.0.apk" "$OUT/aligned.apk"
+"$BT/apksigner" verify --print-certs "$OUT/SkyDiveMobil-1.1.0.apk" | head -n 3
+"$BT/aapt" dump badging "$OUT/SkyDiveMobil-1.1.0.apk" | head -n 5
+ls -lh "$OUT/SkyDiveMobil-1.1.0.apk"

@@ -22,6 +22,8 @@ object Prefs {
         return if (provider(ctx) == "OpenRouter") "meta-llama/llama-3.3-70b-instruct:free"
         else "llama-3.3-70b-versatile"
     }
+    fun ttsEnabled(ctx: Context) = sp(ctx).getBoolean("tts", true)
+    fun setTts(ctx: Context, on: Boolean) { sp(ctx).edit().putBoolean("tts", on).apply() }
     fun save(ctx: Context, provider: String, key: String, model: String) {
         sp(ctx).edit().putString("provider", provider).putString("api_key", key.trim())
             .putString("model", model.trim()).apply()
@@ -35,6 +37,8 @@ object Prefs {
  */
 object Agent {
     val running = AtomicBoolean(false)
+    @Volatile var speaker: ((String) -> Unit)? = null
+    private fun say(text: String) { try { speaker?.invoke(text.take(240)) } catch (e: Exception) {} }
     @Volatile private var stopRequested = false
 
     fun stop() { stopRequested = true }
@@ -54,23 +58,27 @@ object Agent {
                 val svc = DiveService.instance
                 if (svc == null) {
                     log("Erişilebilirlik kapalı. Ana ekrandan SkyDive Mobil erişilebilirliğini aç, sonra tekrar dene.")
+                    say("Erişilebilirlik kapalı. Önce onu açmalısın.")
                     return@Thread
                 }
                 log("Komut: $goal")
                 Thread.sleep(800) // baloncuk paneli kapansın, hedef uygulama görünsün
                 val offline = offlineAction(goal)
                 if (offline != null) {
-                    executeWithSafety(ctx, svc, offline, log, confirm)
+                    val result = executeWithSafety(ctx, svc, offline, log, confirm)
+                    say(result)
                     return@Thread
                 }
                 val key = Prefs.apiKey(ctx)
                 if (key.isBlank()) {
+                    say("Bu komut için yapay zekâ beyni lazım. Uygulamaya ücretsiz Groq anahtarını yapıştır.")
                     log("Bu komut için yapay zekâ beyni lazım. Ana ekranda ücretsiz Groq anahtarını yapıştır (kart yok). Anahtarsız da şunları yapabilirim: 'YouTube aç', 'Aşağı kaydır', 'Geri git', 'Ayarlar'a tıkla', 'yaz: merhaba', 'Ekranda ne var?'")
                     return@Thread
                 }
                 aiLoop(ctx, svc, goal, log, confirm)
             } catch (e: Exception) {
                 log("Hata: ${e.message ?: e.javaClass.simpleName}")
+                say("Bir hata oldu: ${e.message ?: ""}")
             } finally {
                 running.set(false)
             }
@@ -137,6 +145,7 @@ object Agent {
             val latch = CountDownLatch(1)
             var approved = false
             log("Onay bekliyorum: '${targetText.trim()}' tıklanacak.")
+            say("Onayını bekliyorum: ${targetText.trim()} tıklayayım mı?")
             confirm("'${targetText.trim()}' öğesine tıklayayım mı?") { ok ->
                 approved = ok; latch.countDown()
             }
@@ -177,10 +186,11 @@ object Agent {
                 return
             }
             when (action.optString("action")) {
-                "done" -> { log("Bitti: ${action.optString("message", "Görev tamam.")}"); return }
-                "ask" -> { log("Sana sorum var: ${action.optString("message")}"); return }
+                "done" -> { val m = action.optString("message", "Görev tamam."); log("Bitti: $m"); say(m); return }
+                "ask" -> { val m = action.optString("message"); log("Sana sorum var: $m"); say(m); return }
             }
             val result = executeWithSafety(ctx, svc, action, log, confirm)
+            say(result)
             history.append("Adım $step: ${action} => $result\n")
             Thread.sleep(900)
         }

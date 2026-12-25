@@ -20,6 +20,7 @@ import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -32,6 +33,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import org.json.JSONObject
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.Locale
 
 data class NodeItem(
@@ -57,12 +60,19 @@ class DiveService : AccessibilityService() {
     private var confirmCallback: ((Boolean) -> Unit)? = null
     private var highlightView: View? = null
     private var recognizer: SpeechRecognizer? = null
+    private var tts: TextToSpeech? = null
+    @Volatile private var ttsReady = false
+    private var cursorView: View? = null
+    private var cursorX = -1f
+    private var cursorY = -1f
     @Volatile private var lastNodes: List<NodeItem> = emptyList()
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        initTts()
+        Agent.speaker = { speak(it) }
         showBubble()
     }
 
@@ -74,6 +84,8 @@ class DiveService : AccessibilityService() {
         removeView(bubble); removeView(panel); removeView(highlightView)
         bubble = null; panel = null; highlightView = null
         recognizer?.destroy()
+        tts?.stop(); tts?.shutdown()
+        removeView(cursorView); cursorView = null
         super.onDestroy()
     }
 
@@ -86,6 +98,100 @@ class DiveService : AccessibilityService() {
 
     private fun roundedBg(colors: IntArray, radius: Float): GradientDrawable =
         GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply { cornerRadius = radius }
+
+    // ---------- Sesli cevap (TTS) ----------
+
+    private fun initTts() {
+        tts = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                val r = tts?.setLanguage(Locale("tr", "TR"))
+                ttsReady = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED
+                tts?.setSpeechRate(1.05f)
+            }
+        }
+    }
+
+    fun speak(text: String) {
+        if (!Prefs.ttsEnabled(this) || !ttsReady) return
+        main.post { tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "skydive") }
+    }
+
+    // ---------- Kayan imleç ----------
+
+    /** İmleci hedefe kaydırır, varınca halka animasyonu gösterir. Çağıran iş parçacığını bekletir. */
+    fun moveCursorTo(targetX: Int, targetY: Int) {
+        if (!Settings.canDrawOverlays(this)) return
+        val latch = CountDownLatch(1)
+        main.post {
+            removeView(cursorView)
+            val dm = resources.displayMetrics
+            val startX = if (cursorX < 0) dm.widthPixels / 2f else cursorX
+            val startY = if (cursorY < 0) dm.heightPixels / 2f else cursorY
+            var posX = startX; var posY = startY; var ripple = 0f
+            val view = object : View(this) {
+                private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+                private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = 0xFF0B5FFF.toInt(); style = Paint.Style.STROKE; strokeWidth = dp(2).toFloat()
+                }
+                private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = 0xFF38BDF8.toInt(); style = Paint.Style.STROKE; strokeWidth = dp(3).toFloat()
+                }
+                override fun onDraw(canvas: Canvas) {
+                    if (ripple > 0f) canvas.drawCircle(posX, posY, ripple, ring)
+                    val u = dp(1).toFloat()
+                    val path = Path().apply {
+                        moveTo(posX, posY)
+                        lineTo(posX, posY + 30 * u)
+                        lineTo(posX + 9 * u, posY + 23 * u)
+                        lineTo(posX + 14 * u, posY + 36 * u)
+                        lineTo(posX + 20 * u, posY + 33 * u)
+                        lineTo(posX + 15 * u, posY + 21 * u)
+                        lineTo(posX + 26 * u, posY + 21 * u)
+                        close()
+                    }
+                    canvas.drawPath(path, fill)
+                    canvas.drawPath(path, stroke)
+                }
+                fun setPos(x: Float, y: Float, r: Float) { posX = x; posY = y; ripple = r; invalidate() }
+            }
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply { gravity = Gravity.TOP or Gravity.START }
+            try { wm.addView(view, params); cursorView = view }
+            catch (e: Exception) { latch.countDown(); return@post }
+            val anim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 480
+                interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+                addUpdateListener { va ->
+                    val t = va.animatedValue as Float
+                    view.setPos(startX + (targetX - startX) * t, startY + (targetY - startY) * t, 0f)
+                }
+            }
+            anim.addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(a: android.animation.Animator) {
+                    cursorX = targetX.toFloat(); cursorY = targetY.toFloat()
+                    val ringAnim = android.animation.ValueAnimator.ofFloat(0f, dp(34).toFloat()).apply {
+                        duration = 260
+                        addUpdateListener { va -> view.setPos(targetX.toFloat(), targetY.toFloat(), va.animatedValue as Float) }
+                    }
+                    ringAnim.addListener(object : android.animation.AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(a2: android.animation.Animator) {
+                            latch.countDown()
+                            main.postDelayed({ removeView(view); if (cursorView === view) cursorView = null }, 500)
+                        }
+                    })
+                    ringAnim.start()
+                }
+            })
+            anim.start()
+        }
+        latch.await(1600, TimeUnit.MILLISECONDS)
+    }
 
     // ---------- Yüzen baloncuk + panel ----------
 
@@ -382,6 +488,7 @@ class DiveService : AccessibilityService() {
     }
 
     private fun clickItem(item: NodeItem): String {
+        moveCursorTo(item.bounds.centerX(), item.bounds.centerY())
         var node: AccessibilityNodeInfo? = item.node
         var hops = 0
         while (node != null && hops < 6) {
@@ -496,6 +603,7 @@ class DiveService : AccessibilityService() {
     // ---------- İşaretleme (öğretme modu) ----------
 
     private fun highlight(bounds: Rect, label: String) {
+        moveCursorTo(bounds.centerX(), bounds.centerY())
         main.post {
             removeView(highlightView)
             if (!Settings.canDrawOverlays(this)) return@post
