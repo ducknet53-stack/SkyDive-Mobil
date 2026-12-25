@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SkyDive Mobil</string>
+    <string name="accessibility_desc">SkyDive Mobil, verdiğin komutu yapmak için ekranı okur; tıklama, yazma ve kaydırma işlemlerini senin yerine yapar. Durdur düğmesi her zaman baloncukta durur.</string>
+</resources>
